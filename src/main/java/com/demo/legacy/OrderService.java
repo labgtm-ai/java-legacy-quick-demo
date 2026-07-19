@@ -2,6 +2,9 @@ package com.demo.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
@@ -27,16 +30,6 @@ import org.springframework.stereotype.Service;
 public class OrderService {
 
     /**
-     * Legacy callback contract.
-     */
-    public interface OrderCallback {
-
-        void onComplete(String result);
-
-        void onError(Exception exception);
-    }
-
-    /**
      * Generates a simple order summary.
      *
      * Legacy patterns:
@@ -48,20 +41,18 @@ public class OrderService {
      * - String concatenation
      * - Traditional switch
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    // SRAO: Replaced raw List type with generics to eliminate unchecked casts.
     public String generateOrderSummary(
             String customer,
             String status) {
 
-        if (customer == null || customer.trim().length() == 0) {
-            customer = "UNKNOWN";
-        }
+        // SRAO: Replaced explicit null and empty string check with Optional.ofNullable and isBlank().
+        customer = Optional.ofNullable(customer).filter(s -> !s.isBlank()).orElse("UNKNOWN");
 
-        if (status == null || status.trim().length() == 0) {
-            status = "NEW";
-        }
+        // SRAO: Replaced explicit null and empty string check with Optional.ofNullable and isBlank().
+        status = Optional.ofNullable(status).filter(s -> !s.isBlank()).orElse("NEW");
 
-        List items = new ArrayList();
+        List<String> items = new ArrayList<>();
 
         items.add("BOOK");
         items.add("LAPTOP");
@@ -87,25 +78,15 @@ public class OrderService {
                 break;
         }
 
-        StringBuffer itemBuffer = new StringBuffer();
-
-        for (int i = 0; i < items.size(); i++) {
-
-            String item = (String) items.get(i);
-
-            itemBuffer.append(item);
-
-            if (i < items.size() - 1) {
-                itemBuffer.append(",");
-            }
-        }
+        // SRAO: Replaced traditional for-loop and StringBuffer with Stream API and Collectors.joining for string concatenation.
+        String itemSummary = items.stream().collect(Collectors.joining(","));
 
         return "Customer: "
                 + customer
                 + " | Status: "
                 + normalizedStatus
                 + " | Items: "
-                + itemBuffer.toString()
+                + itemSummary
                 + " | Processed: true";
     }
 
@@ -120,41 +101,20 @@ public class OrderService {
      * - Blocking Thread.sleep()
      * - Callback interface
      */
-    public synchronized void processOrderAsync(
-            final String customer,
-            final OrderCallback callback) {
+    public synchronized CompletableFuture<String> processOrderAsync(
+            final String customer) {
 
-        if (callback == null) {
-            return;
-        }
-
-        Thread worker = new Thread(new Runnable() {
-
-            @Override
-            public void run() {
-
-                try {
-
-                    Thread.sleep(500);
-
-                    String result =
-                            "Order processed for customer: " + customer;
-
-                    callback.onComplete(result);
-
-                } catch (InterruptedException exception) {
-
-                    Thread.currentThread().interrupt();
-
-                    callback.onError(exception);
-
-                } catch (Exception exception) {
-
-                    callback.onError(exception);
-                }
+        // SRAO: Replaced callback interface with CompletableFuture for asynchronous result handling.
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Thread.sleep(500);
+                return "Order processed for customer: " + customer;
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Order processing interrupted", exception);
+            } catch (RuntimeException exception) { // SRAO: Replaced generic Exception with RuntimeException for more specific error handling.
+                throw new RuntimeException("Order processing failed", exception);
             }
         });
-
-        worker.start();
     }
 }
