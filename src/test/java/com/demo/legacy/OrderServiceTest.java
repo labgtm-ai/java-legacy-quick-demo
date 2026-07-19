@@ -3,8 +3,10 @@ package com.demo.legacy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -64,41 +66,25 @@ public class OrderServiceTest {
     @Test
     public void shouldProcessOrderAsynchronously() throws Exception {
 
-        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicReference<String> successResult = new AtomicReference<>();
+        final AtomicReference<Exception> errorResult = new AtomicReference<>();
 
-        final AtomicReference<String> successResult =
-                new AtomicReference<String>();
+        // SRAO: The modernized OrderService.processOrderAsync now returns a CompletableFuture.
+        CompletableFuture<String> future = orderService.processOrderAsync("John");
 
-        final AtomicReference<Exception> errorResult =
-                new AtomicReference<Exception>();
+        try {
+            // SRAO: Use CompletableFuture.get() with a timeout to await the result, replacing CountDownLatch.
+            String result = future.get(2, TimeUnit.SECONDS);
+            successResult.set(result);
+        } catch (InterruptedException | ExecutionException | TimeoutException e) {
+            errorResult.set(e);
+        }
 
-        orderService.processOrderAsync(
-                "John",
-                new OrderService.OrderCallback() {
-
-                    @Override
-                    public void onComplete(String result) {
-                        successResult.set(result);
-                        latch.countDown();
-                    }
-
-                    @Override
-                    public void onError(Exception exception) {
-                        errorResult.set(exception);
-                        latch.countDown();
-                    }
-                }
-        );
-
-        boolean completed = latch.await(
-                2,
-                TimeUnit.SECONDS
-        );
-
-        assertTrue(
-                completed,
-                "The asynchronous order processing did not complete in time."
-        );
+        // SRAO: The original assertion for completion within time is implicitly handled by future.get() not throwing TimeoutException.
+        // If a TimeoutException occurs, the test will fail, fulfilling the original intent.
+        // We can add an explicit check if errorResult contains a TimeoutException to be more specific.
+        assertTrue(errorResult.get() == null || !(errorResult.get() instanceof TimeoutException),
+                "The asynchronous order processing did not complete in time.");
 
         assertEquals(
                 "Order processed for customer: John",
