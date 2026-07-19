@@ -3,6 +3,7 @@ package com.demo.legacy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -72,23 +73,17 @@ public class OrderServiceTest {
         final AtomicReference<Exception> errorResult =
                 new AtomicReference<Exception>();
 
-        orderService.processOrderAsync(
-                "John",
-                new OrderService.OrderCallback() {
+        // SRAO: Updated to use CompletableFuture returned by the modernized processOrderAsync method.
+        CompletableFuture<String> future = orderService.processOrderAsync("John");
 
-                    @Override
-                    public void onComplete(String result) {
-                        successResult.set(result);
-                        latch.countDown();
-                    }
-
-                    @Override
-                    public void onError(Exception exception) {
-                        errorResult.set(exception);
-                        latch.countDown();
-                    }
-                }
-        );
+        future.thenAccept(result -> { // SRAO: Use thenAccept to handle successful completion.
+            successResult.set(result);
+            latch.countDown();
+        }).exceptionally(ex -> { // SRAO: Use exceptionally to handle errors, wrapping Throwable in Exception.
+            errorResult.set(new Exception(ex));
+            latch.countDown();
+            return null; // Return null as the success path is not taken.
+        });
 
         boolean completed = latch.await(
                 2,
