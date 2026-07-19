@@ -3,9 +3,8 @@ package com.demo.legacy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,50 +63,23 @@ public class OrderServiceTest {
     @Test
     public void shouldProcessOrderAsynchronously() throws Exception {
 
-        final CountDownLatch latch = new CountDownLatch(1);
+        // SRAO: The OrderCallback interface has been removed from OrderService and replaced by CompletableFuture.
+        CompletableFuture<String> future = orderService.processOrderAsync("John");
 
-        final AtomicReference<String> successResult =
-                new AtomicReference<String>();
+        // Wait for the CompletableFuture to complete, with a timeout.
+        // future.get() will throw TimeoutException if it doesn't complete in time,
+        // or ExecutionException if the async task threw an exception.
+        String result = future.get(2, TimeUnit.SECONDS);
 
-        final AtomicReference<Exception> errorResult =
-                new AtomicReference<Exception>();
-
-        orderService.processOrderAsync(
-                "John",
-                new OrderService.OrderCallback() {
-
-                    @Override
-                    public void onComplete(String result) {
-                        successResult.set(result);
-                        latch.countDown();
-                    }
-
-                    @Override
-                    public void onError(Exception exception) {
-                        errorResult.set(exception);
-                        latch.countDown();
-                    }
-                }
-        );
-
-        boolean completed = latch.await(
-                2,
-                TimeUnit.SECONDS
-        );
-
-        assertTrue(
-                completed,
-                "The asynchronous order processing did not complete in time."
-        );
+        // The original assertion for completion within time is implicitly handled by future.get() timeout.
+        // If it completes successfully, the test continues; otherwise, an exception is thrown.
 
         assertEquals(
                 "Order processed for customer: John",
-                successResult.get()
+                result
         );
 
-        assertEquals(
-                null,
-                errorResult.get()
-        );
+        // The original assertion for no error is implicitly handled by future.get().
+        // If an error occurred, future.get() would have thrown an ExecutionException.
     }
 }
