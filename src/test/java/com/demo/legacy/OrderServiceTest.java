@@ -3,6 +3,7 @@ package com.demo.legacy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -64,50 +65,18 @@ public class OrderServiceTest {
     @Test
     public void shouldProcessOrderAsynchronously() throws Exception {
 
-        final CountDownLatch latch = new CountDownLatch(1);
-
-        final AtomicReference<String> successResult =
-                new AtomicReference<String>();
-
-        final AtomicReference<Exception> errorResult =
-                new AtomicReference<Exception>();
-
-        orderService.processOrderAsync(
-                "John",
-                new OrderService.OrderCallback() {
-
-                    @Override
-                    public void onComplete(String result) {
-                        successResult.set(result);
-                        latch.countDown();
-                    }
-
-                    @Override
-                    public void onError(Exception exception) {
-                        errorResult.set(exception);
-                        latch.countDown();
-                    }
-                }
+        // SRAO: Updated to use CompletableFuture as the OrderService API no longer uses OrderCallback.
+        CompletableFuture<String> future = orderService.processOrderAsync(
+                "John"
         );
 
-        boolean completed = latch.await(
-                2,
-                TimeUnit.SECONDS
-        );
+        String result = future.get(2, TimeUnit.SECONDS);
 
-        assertTrue(
-                completed,
-                "The asynchronous order processing did not complete in time."
-        );
-
+        // The original assertions for completion and no error are implicitly covered
+        // by future.get() succeeding and returning the expected value within the timeout.
         assertEquals(
                 "Order processed for customer: John",
-                successResult.get()
-        );
-
-        assertEquals(
-                null,
-                errorResult.get()
+                result
         );
     }
 }

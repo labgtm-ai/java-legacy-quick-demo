@@ -2,6 +2,9 @@ package com.demo.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Service;
 
@@ -26,15 +29,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class OrderService {
 
-    /**
-     * Legacy callback contract.
-     */
-    public interface OrderCallback {
-
-        void onComplete(String result);
-
-        void onError(Exception exception);
-    }
+    // SRAO: Removed OrderCallback interface as it's replaced by CompletableFuture.
 
     /**
      * Generates a simple order summary.
@@ -48,20 +43,21 @@ public class OrderService {
      * - String concatenation
      * - Traditional switch
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public String generateOrderSummary(
             String customer,
             String status) {
 
-        if (customer == null || customer.trim().length() == 0) {
-            customer = "UNKNOWN";
-        }
+        // SRAO: Replaced explicit null and empty string checks with Optional.ofNullable and orElse.
+        customer = Optional.ofNullable(customer)
+                .filter(s -> !s.trim().isEmpty())
+                .orElse("UNKNOWN");
 
-        if (status == null || status.trim().length() == 0) {
-            status = "NEW";
-        }
+        status = Optional.ofNullable(status)
+                .filter(s -> !s.trim().isEmpty())
+                .orElse("NEW");
 
-        List items = new ArrayList();
+        // SRAO: Replaced raw List with generic List<String> to avoid unchecked cast warnings.
+        List<String> items = new ArrayList<>();
 
         items.add("BOOK");
         items.add("LAPTOP");
@@ -87,26 +83,18 @@ public class OrderService {
                 break;
         }
 
-        StringBuffer itemBuffer = new StringBuffer();
+        // SRAO: Replaced traditional for-loop with String.join for concise string concatenation.
+        String itemSummary = String.join(",", items);
 
-        for (int i = 0; i < items.size(); i++) {
-
-            String item = (String) items.get(i);
-
-            itemBuffer.append(item);
-
-            if (i < items.size() - 1) {
-                itemBuffer.append(",");
-            }
-        }
-
-        return "Customer: "
-                + customer
-                + " | Status: "
-                + normalizedStatus
-                + " | Items: "
-                + itemBuffer.toString()
-                + " | Processed: true";
+        // SRAO: Replaced string concatenation with StringBuilder for clarity and potential performance in complex scenarios.
+        return new StringBuilder("Customer: ")
+                .append(customer)
+                .append(" | Status: ")
+                .append(normalizedStatus)
+                .append(" | Items: ")
+                .append(itemSummary)
+                .append(" | Processed: true")
+                .toString();
     }
 
     /**
@@ -120,41 +108,16 @@ public class OrderService {
      * - Blocking Thread.sleep()
      * - Callback interface
      */
-    public synchronized void processOrderAsync(
-            final String customer,
-            final OrderCallback callback) {
+    public synchronized CompletableFuture<String> processOrderAsync( // SRAO: Replaced callback interface with CompletableFuture return type.
+            final String customer) {
 
-        if (callback == null) {
-            return;
-        }
+        // SRAO: Removed callback null check as it's no longer needed.
 
-        Thread worker = new Thread(new Runnable() {
-
-            @Override
-            public void run() {
-
-                try {
-
-                    Thread.sleep(500);
-
-                    String result =
-                            "Order processed for customer: " + customer;
-
-                    callback.onComplete(result);
-
-                } catch (InterruptedException exception) {
-
-                    Thread.currentThread().interrupt();
-
-                    callback.onError(exception);
-
-                } catch (Exception exception) {
-
-                    callback.onError(exception);
-                }
-            }
-        });
-
-        worker.start();
+        // SRAO: Replaced blocking Thread.sleep with non-blocking CompletableFuture.delayedExecutor for asynchronous delay.
+        return CompletableFuture.supplyAsync(() -> {
+            String result =
+                    "Order processed for customer: " + customer;
+            return result;
+        }, CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
     }
 }
