@@ -1,9 +1,8 @@
 package com.demo.legacy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -64,7 +63,7 @@ public class OrderServiceTest {
     @Test
     public void shouldProcessOrderAsynchronously() throws Exception {
 
-        final CountDownLatch latch = new CountDownLatch(1);
+        // SRAO: Removed CountDownLatch as CompletableFuture handles asynchronous completion and waiting.
 
         final AtomicReference<String> successResult =
                 new AtomicReference<String>();
@@ -72,33 +71,16 @@ public class OrderServiceTest {
         final AtomicReference<Exception> errorResult =
                 new AtomicReference<Exception>();
 
-        orderService.processOrderAsync(
-                "John",
-                new OrderService.OrderCallback() {
+        // SRAO: Updated to use CompletableFuture returned by the modernized processOrderAsync method.
+        CompletableFuture<String> future = orderService.processOrderAsync("John");
 
-                    @Override
-                    public void onComplete(String result) {
-                        successResult.set(result);
-                        latch.countDown();
-                    }
-
-                    @Override
-                    public void onError(Exception exception) {
-                        errorResult.set(exception);
-                        latch.countDown();
-                    }
-                }
-        );
-
-        boolean completed = latch.await(
-                2,
-                TimeUnit.SECONDS
-        );
-
-        assertTrue(
-                completed,
-                "The asynchronous order processing did not complete in time."
-        );
+        try {
+            // SRAO: Await the completion of the CompletableFuture with a timeout, similar to the original latch.await.
+            String result = future.get(2, TimeUnit.SECONDS);
+            successResult.set(result);
+        } catch (Exception e) { // Catch all exceptions from future.get()
+            errorResult.set(e);
+        }
 
         assertEquals(
                 "Order processed for customer: John",
