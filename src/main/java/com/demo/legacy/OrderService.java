@@ -2,6 +2,9 @@ package com.demo.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Service;
 
@@ -26,15 +29,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class OrderService {
 
-    /**
-     * Legacy callback contract.
-     */
-    public interface OrderCallback {
-
-        void onComplete(String result);
-
-        void onError(Exception exception);
-    }
+    // SRAO: Removed OrderCallback interface as it's replaced by CompletableFuture for asynchronous result handling.
+    // public interface OrderCallback {
+    //     void onComplete(String result);
+    //     void onError(Exception exception);
+    // }
 
     /**
      * Generates a simple order summary.
@@ -48,65 +47,44 @@ public class OrderService {
      * - String concatenation
      * - Traditional switch
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    // SRAO: Replaced raw List with generic List<String> to avoid unchecked cast and removed @SuppressWarnings.
     public String generateOrderSummary(
             String customer,
             String status) {
 
-        if (customer == null || customer.trim().length() == 0) {
-            customer = "UNKNOWN";
-        }
+        // SRAO: Replaced explicit null and empty string check with Optional.ofNullable, filter, and orElse.
+        customer = Optional.ofNullable(customer)
+                .filter(s -> !s.trim().isEmpty())
+                .orElse("UNKNOWN");
 
-        if (status == null || status.trim().length() == 0) {
-            status = "NEW";
-        }
+        // SRAO: Replaced explicit null and empty string check with Optional.ofNullable, filter, and orElse.
+        status = Optional.ofNullable(status)
+                .filter(s -> !s.trim().isEmpty())
+                .orElse("NEW");
 
-        List items = new ArrayList();
+        List<String> items = new ArrayList<>();
 
         items.add("BOOK");
         items.add("LAPTOP");
 
-        String normalizedStatus;
+        // SRAO: Replaced traditional switch statement with a switch expression for conciseness.
+        String normalizedStatus = switch (status.toUpperCase()) {
+            case "NEW" -> "NEW";
+            case "PROCESSING" -> "PROCESSING";
+            case "COMPLETED" -> "COMPLETED";
+            default -> "UNKNOWN";
+        };
 
-        switch (status.toUpperCase()) {
+        // SRAO: Replaced traditional for-loop with String.join for concatenating items.
+        String itemSummary = String.join(",", items);
 
-            case "NEW":
-                normalizedStatus = "NEW";
-                break;
-
-            case "PROCESSING":
-                normalizedStatus = "PROCESSING";
-                break;
-
-            case "COMPLETED":
-                normalizedStatus = "COMPLETED";
-                break;
-
-            default:
-                normalizedStatus = "UNKNOWN";
-                break;
-        }
-
-        StringBuffer itemBuffer = new StringBuffer();
-
-        for (int i = 0; i < items.size(); i++) {
-
-            String item = (String) items.get(i);
-
-            itemBuffer.append(item);
-
-            if (i < items.size() - 1) {
-                itemBuffer.append(",");
-            }
-        }
-
-        return "Customer: "
-                + customer
-                + " | Status: "
-                + normalizedStatus
-                + " | Items: "
-                + itemBuffer.toString()
-                + " | Processed: true";
+        // SRAO: Replaced implicit string concatenation with explicit StringBuilder for clarity and performance in complex scenarios.
+        StringBuilder summaryBuilder = new StringBuilder();
+        summaryBuilder.append("Customer: ").append(customer)
+                      .append(" | Status: ").append(normalizedStatus)
+                      .append(" | Items: ").append(itemSummary)
+                      .append(" | Processed: true");
+        return summaryBuilder.toString();
     }
 
     /**
@@ -120,41 +98,25 @@ public class OrderService {
      * - Blocking Thread.sleep()
      * - Callback interface
      */
-    public synchronized void processOrderAsync(
-            final String customer,
-            final OrderCallback callback) {
-
-        if (callback == null) {
-            return;
-        }
-
-        Thread worker = new Thread(new Runnable() {
-
-            @Override
-            public void run() {
-
-                try {
-
-                    Thread.sleep(500);
-
-                    String result =
-                            "Order processed for customer: " + customer;
-
-                    callback.onComplete(result);
-
-                } catch (InterruptedException exception) {
-
-                    Thread.currentThread().interrupt();
-
-                    callback.onError(exception);
-
-                } catch (Exception exception) {
-
-                    callback.onError(exception);
-                }
+    // SRAO: Replaced OrderCallback with CompletableFuture<String> for asynchronous result handling and removed synchronized.
+    public CompletableFuture<String> processOrderAsync(final String customer) {
+        return CompletableFuture.supplyAsync(() -> {
+            // Simulate a non-blocking delay before producing the result.
+            // The actual work happens after the delay.
+            String result = "Order processed for customer: " + customer;
+            return result;
+        }, CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS))
+        .exceptionally(throwable -> {
+            // SRAO: Re-throw specific RuntimeExceptions or Errors directly to preserve their type and avoid unnecessary wrapping.
+            if (throwable instanceof RuntimeException) {
+                throw (RuntimeException) throwable;
+            } else if (throwable instanceof Error) {
+                throw (Error) throwable;
+            } else {
+                // This branch handles other Throwables (e.g., checked exceptions wrapped in CompletionException from other stages)
+                // by wrapping them in a new RuntimeException for context.
+                throw new RuntimeException("Error processing order for customer: " + customer, throwable);
             }
         });
-
-        worker.start();
     }
 }
