@@ -2,6 +2,10 @@ package com.demo.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executors;
 
 import org.springframework.stereotype.Service;
 
@@ -27,16 +31,6 @@ import org.springframework.stereotype.Service;
 public class OrderService {
 
     /**
-     * Legacy callback contract.
-     */
-    public interface OrderCallback {
-
-        void onComplete(String result);
-
-        void onError(Exception exception);
-    }
-
-    /**
      * Generates a simple order summary.
      *
      * Legacy patterns:
@@ -48,64 +42,43 @@ public class OrderService {
      * - String concatenation
      * - Traditional switch
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public String generateOrderSummary(
             String customer,
             String status) {
 
-        if (customer == null || customer.trim().length() == 0) {
-            customer = "UNKNOWN";
-        }
+        // SRAO: Replaced explicit null and empty string checks with Optional.
+        customer = Optional.ofNullable(customer)
+                           .filter(s -> !s.trim().isEmpty())
+                           .orElse("UNKNOWN");
 
-        if (status == null || status.trim().length() == 0) {
-            status = "NEW";
-        }
+        // SRAO: Replaced explicit null and empty string checks with Optional.
+        status = Optional.ofNullable(status)
+                         .filter(s -> !s.trim().isEmpty())
+                         .orElse("NEW");
 
-        List items = new ArrayList();
+        // SRAO: Replaced raw List with a generic List<String> to eliminate unchecked cast warnings.
+        List<String> items = new ArrayList<>();
 
         items.add("BOOK");
         items.add("LAPTOP");
 
-        String normalizedStatus;
+        // SRAO: Replaced traditional switch statement with a switch expression for conciseness.
+        String normalizedStatus = switch (status.toUpperCase()) {
+            case "NEW" -> "NEW";
+            case "PROCESSING" -> "PROCESSING";
+            case "COMPLETED" -> "COMPLETED";
+            default -> "UNKNOWN";
+        };
 
-        switch (status.toUpperCase()) {
-
-            case "NEW":
-                normalizedStatus = "NEW";
-                break;
-
-            case "PROCESSING":
-                normalizedStatus = "PROCESSING";
-                break;
-
-            case "COMPLETED":
-                normalizedStatus = "COMPLETED";
-                break;
-
-            default:
-                normalizedStatus = "UNKNOWN";
-                break;
-        }
-
-        StringBuffer itemBuffer = new StringBuffer();
-
-        for (int i = 0; i < items.size(); i++) {
-
-            String item = (String) items.get(i);
-
-            itemBuffer.append(item);
-
-            if (i < items.size() - 1) {
-                itemBuffer.append(",");
-            }
-        }
+        // SRAO: Replaced traditional for-loop and StringBuffer with String.join for conciseness.
+        String itemString = String.join(",", items);
 
         return "Customer: "
                 + customer
                 + " | Status: "
                 + normalizedStatus
                 + " | Items: "
-                + itemBuffer.toString()
+                + itemString
                 + " | Processed: true";
     }
 
@@ -120,41 +93,19 @@ public class OrderService {
      * - Blocking Thread.sleep()
      * - Callback interface
      */
-    public synchronized void processOrderAsync(
-            final String customer,
-            final OrderCallback callback) {
+    public CompletableFuture<String> processOrderAsync(
+            final String customer) { // SRAO: Replaced callback interface with CompletableFuture and removed 'synchronized' as it's not applicable to async task initiation.
 
-        if (callback == null) {
-            return;
-        }
-
-        Thread worker = new Thread(new Runnable() {
-
-            @Override
-            public void run() {
-
-                try {
-
-                    Thread.sleep(500);
-
-                    String result =
-                            "Order processed for customer: " + customer;
-
-                    callback.onComplete(result);
-
-                } catch (InterruptedException exception) {
-
-                    Thread.currentThread().interrupt();
-
-                    callback.onError(exception);
-
-                } catch (Exception exception) {
-
-                    callback.onError(exception);
-                }
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                Thread.sleep(500);
+                return "Order processed for customer: " + customer;
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new CompletionException("Order processing interrupted", exception);
+            } catch (RuntimeException exception) { // SRAO: Replaced generic Exception with RuntimeException for more specific error handling.
+                throw new CompletionException("Order processing failed", exception);
             }
-        });
-
-        worker.start();
+        }, Executors.newVirtualThreadPerTaskExecutor()); // SRAO: Used a virtual thread executor for the asynchronous task.
     }
 }
