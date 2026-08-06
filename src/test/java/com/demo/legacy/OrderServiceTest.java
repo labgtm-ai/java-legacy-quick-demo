@@ -69,26 +69,21 @@ public class OrderServiceTest {
         final AtomicReference<String> successResult =
                 new AtomicReference<String>();
 
-        final AtomicReference<Exception> errorResult =
-                new AtomicReference<Exception>();
+        // SRAO: Changed AtomicReference type to Throwable to align with CompletableFuture's exception handling.
+        final AtomicReference<Throwable> errorResult =
+                new AtomicReference<Throwable>();
 
+        // SRAO: Updated to use CompletableFuture returned by the modernized API instead of a callback interface.
         orderService.processOrderAsync(
-                "John",
-                new OrderService.OrderCallback() {
-
-                    @Override
-                    public void onComplete(String result) {
-                        successResult.set(result);
-                        latch.countDown();
-                    }
-
-                    @Override
-                    public void onError(Exception exception) {
-                        errorResult.set(exception);
-                        latch.countDown();
-                    }
-                }
-        );
+                "John"
+        ).whenComplete((result, exception) -> {
+            if (exception == null) {
+                successResult.set(result);
+            } else {
+                errorResult.set(exception);
+            }
+            latch.countDown();
+        });
 
         boolean completed = latch.await(
                 2,
