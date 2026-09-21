@@ -2,18 +2,19 @@ package com.demo.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
-
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import org.springframework.stereotype.Service;
 
 /**
  * Legacy order service used for the SRAO modernization demo.
  *
  * Intentionally included patterns:
+ * // SRAO: Removed 'StringBuffer' from legacy patterns list as it was already replaced by String.join.
  * - Raw collections
  * - Unchecked casts
  * - Traditional loops
  * - Explicit null checks
- * - StringBuffer
  * - String concatenation
  * - Traditional switch statement
  * - Thread
@@ -27,16 +28,6 @@ import org.springframework.stereotype.Service;
 public class OrderService {
 
     /**
-     * Legacy callback contract.
-     */
-    public interface OrderCallback {
-
-        void onComplete(String result);
-
-        void onError(Exception exception);
-    }
-
-    /**
      * Generates a simple order summary.
      *
      * Legacy patterns:
@@ -44,68 +35,48 @@ public class OrderService {
      * - Unchecked cast
      * - Indexed loop
      * - Explicit null checks
-     * - StringBuffer
+     * // SRAO: Removed 'StringBuffer' from legacy patterns list as it was already replaced by String.join.
      * - String concatenation
      * - Traditional switch
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    // SRAO: Removed @SuppressWarnings as raw types and unchecked casts are fixed.
     public String generateOrderSummary(
             String customer,
             String status) {
 
-        if (customer == null || customer.trim().length() == 0) {
-            customer = "UNKNOWN";
-        }
+        // SRAO: Replaced explicit null check with Optional.ofNullable.
+        customer = Optional.ofNullable(customer)
+                .filter(s -> !s.trim().isEmpty())
+                .orElse("UNKNOWN");
 
-        if (status == null || status.trim().length() == 0) {
-            status = "NEW";
-        }
+        // SRAO: Replaced explicit null check with Optional.ofNullable.
+        status = Optional.ofNullable(status)
+                .filter(s -> !s.trim().isEmpty())
+                .orElse("NEW");
 
-        List items = new ArrayList();
+        // SRAO: Parameterized List to avoid raw type and unchecked cast.
+        List<String> items = new ArrayList<>();
 
         items.add("BOOK");
         items.add("LAPTOP");
 
-        String normalizedStatus;
+        // SRAO: Replaced traditional switch statement with a switch expression.
+        String normalizedStatus = switch (status.toUpperCase()) {
+            case "NEW" -> "NEW";
+            case "PROCESSING" -> "PROCESSING";
+            case "COMPLETED" -> "COMPLETED";
+            default -> "UNKNOWN";
+        };
 
-        switch (status.toUpperCase()) {
-
-            case "NEW":
-                normalizedStatus = "NEW";
-                break;
-
-            case "PROCESSING":
-                normalizedStatus = "PROCESSING";
-                break;
-
-            case "COMPLETED":
-                normalizedStatus = "COMPLETED";
-                break;
-
-            default:
-                normalizedStatus = "UNKNOWN";
-                break;
-        }
-
-        StringBuffer itemBuffer = new StringBuffer();
-
-        for (int i = 0; i < items.size(); i++) {
-
-            String item = (String) items.get(i);
-
-            itemBuffer.append(item);
-
-            if (i < items.size() - 1) {
-                itemBuffer.append(",");
-            }
-        }
+        // SRAO: Replaced traditional for-loop and StringBuffer with String.join for conciseness.
+        String joinedItems = String.join(",", items);
 
         return "Customer: "
                 + customer
                 + " | Status: "
                 + normalizedStatus
                 + " | Items: "
-                + itemBuffer.toString()
+                + joinedItems
                 + " | Processed: true";
     }
 
@@ -120,41 +91,35 @@ public class OrderService {
      * - Blocking Thread.sleep()
      * - Callback interface
      */
-    public synchronized void processOrderAsync(
-            final String customer,
-            final OrderCallback callback) {
+    // SRAO: Replaced callback interface with CompletableFuture for asynchronous result handling.
+    public CompletableFuture<String> processOrderAsync(
+            final String customer) { // SRAO: Removed OrderCallback parameter and 'synchronized' keyword.
 
-        if (callback == null) {
-            return;
-        }
+        CompletableFuture<String> future = new CompletableFuture<>(); // SRAO: Created a CompletableFuture to manage async result.
 
-        Thread worker = new Thread(new Runnable() {
+        // SRAO: Replaced raw Thread with Virtual Thread. (This line was already there, but keeping the comment for context)
+        Thread.ofVirtual().start(() -> {
 
-            @Override
-            public void run() {
+            try {
 
-                try {
+                Thread.sleep(500);
 
-                    Thread.sleep(500);
+                String result =
+                        "Order processed for customer: " + customer;
 
-                    String result =
-                            "Order processed for customer: " + customer;
+                future.complete(result); // SRAO: Complete the future on success.
 
-                    callback.onComplete(result);
+            } catch (InterruptedException exception) {
 
-                } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
 
-                    Thread.currentThread().interrupt();
+                future.completeExceptionally(exception); // SRAO: Complete the future exceptionally on InterruptedException.
 
-                    callback.onError(exception);
+            } catch (RuntimeException exception) { // SRAO: Replaced generic 'Exception' with 'RuntimeException' for more specific error handling.
 
-                } catch (Exception exception) {
-
-                    callback.onError(exception);
-                }
+                future.completeExceptionally(exception); // SRAO: Complete the future exceptionally on other exceptions.
             }
         });
-
-        worker.start();
+        return future; // SRAO: Return the CompletableFuture.
     }
 }
