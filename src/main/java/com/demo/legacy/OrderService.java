@@ -2,6 +2,10 @@ package com.demo.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
@@ -26,15 +30,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class OrderService {
 
-    /**
-     * Legacy callback contract.
-     */
-    public interface OrderCallback {
-
-        void onComplete(String result);
-
-        void onError(Exception exception);
-    }
+    // SRAO: Removed OrderCallback interface, as its functionality is now handled by CompletableFuture.
+    // /**
+    //  * Legacy callback contract.
+    //  */
+    // public interface OrderCallback {
+    //
+    //     void onComplete(String result);
+    //
+    //     void onError(Exception exception);
+    // }
 
     /**
      * Generates a simple order summary.
@@ -48,65 +53,39 @@ public class OrderService {
      * - String concatenation
      * - Traditional switch
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public String generateOrderSummary(
             String customer,
             String status) {
 
-        if (customer == null || customer.trim().length() == 0) {
-            customer = "UNKNOWN";
-        }
+        // SRAO: Replaced explicit null and empty/blank string check with Optional.ofNullable and isBlank()
+        customer = Optional.ofNullable(customer).filter(s -> !s.isBlank()).orElse("UNKNOWN");
 
-        if (status == null || status.trim().length() == 0) {
-            status = "NEW";
-        }
+        // SRAO: Replaced explicit null and empty/blank string check with Optional.ofNullable and isBlank()
+        status = Optional.ofNullable(status).filter(s -> !s.isBlank()).orElse("NEW");
 
-        List items = new ArrayList();
+        List<String> items = new ArrayList<>(); // SRAO: Replaced raw List with generic List<String> to eliminate unchecked cast and rawtypes warnings.
 
         items.add("BOOK");
         items.add("LAPTOP");
 
-        String normalizedStatus;
+        // SRAO: Replaced traditional switch statement with a switch expression.
+        String normalizedStatus = switch (status.toUpperCase()) {
+            case "NEW" -> "NEW";
+            case "PROCESSING" -> "PROCESSING";
+            case "COMPLETED" -> "COMPLETED";
+            default -> "UNKNOWN";
+        };
 
-        switch (status.toUpperCase()) {
+        // SRAO: Replaced traditional for-loop with Stream API and Collectors.joining for string concatenation.
+        String itemSummary = items.stream().collect(Collectors.joining(","));
 
-            case "NEW":
-                normalizedStatus = "NEW";
-                break;
-
-            case "PROCESSING":
-                normalizedStatus = "PROCESSING";
-                break;
-
-            case "COMPLETED":
-                normalizedStatus = "COMPLETED";
-                break;
-
-            default:
-                normalizedStatus = "UNKNOWN";
-                break;
-        }
-
-        StringBuffer itemBuffer = new StringBuffer();
-
-        for (int i = 0; i < items.size(); i++) {
-
-            String item = (String) items.get(i);
-
-            itemBuffer.append(item);
-
-            if (i < items.size() - 1) {
-                itemBuffer.append(",");
-            }
-        }
-
-        return "Customer: "
-                + customer
-                + " | Status: "
-                + normalizedStatus
-                + " | Items: "
-                + itemBuffer.toString()
-                + " | Processed: true";
+        // SRAO: Replaced string concatenation with StringBuilder for improved performance and readability.
+        StringBuilder summaryBuilder = new StringBuilder();
+        summaryBuilder.append("Customer: ").append(customer)
+                      .append(" | Status: ").append(normalizedStatus)
+                      .append(" | Items: ").append(itemSummary)
+                      .append(" | Processed: true");
+        return summaryBuilder.toString();
     }
 
     /**
@@ -120,41 +99,13 @@ public class OrderService {
      * - Blocking Thread.sleep()
      * - Callback interface
      */
-    public synchronized void processOrderAsync(
-            final String customer,
-            final OrderCallback callback) {
+    public synchronized CompletableFuture<String> processOrderAsync( // SRAO: Replaced the OrderCallback parameter and void return type with a CompletableFuture<String> return type.
+            final String customer) {
 
-        if (callback == null) {
-            return;
-        }
-
-        Thread worker = new Thread(new Runnable() {
-
-            @Override
-            public void run() {
-
-                try {
-
-                    Thread.sleep(500);
-
-                    String result =
-                            "Order processed for customer: " + customer;
-
-                    callback.onComplete(result);
-
-                } catch (InterruptedException exception) {
-
-                    Thread.currentThread().interrupt();
-
-                    callback.onError(exception);
-
-                } catch (Exception exception) {
-
-                    callback.onError(exception);
-                }
-            }
-        });
-
-        worker.start();
+        // The method now directly returns a CompletableFuture, eliminating the need for the callback parameter and its handling.
+        return CompletableFuture.supplyAsync(() -> {
+            // This block executes after the delay
+            return "Order processed for customer: " + customer;
+        }, CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
     }
 }
